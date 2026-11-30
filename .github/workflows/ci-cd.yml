@@ -1,0 +1,51 @@
+name: CI/CD - Static Website
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI - validate site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Lint HTML
+        run: npx --yes htmlhint@1.1.4 "**/*.html"
+
+      - name: Check JavaScript syntax
+        run: |
+          find . -name "*.js" -not -path "./node_modules/*" -print0 \
+            | xargs -0 -I{} node --check "{}"
+
+  cd:
+    name: CD - deploy to nginx
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, static-web]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy release
+        env:
+          DEPLOY_DIR: /var/www/staticwebsite
+          RELEASE_ID: ${{ github.sha }}
+        run: bash scripts/deploy.sh
